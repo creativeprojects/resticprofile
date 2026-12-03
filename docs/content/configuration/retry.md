@@ -24,7 +24,7 @@ resticprofile only runs the command again when restic exits with code **1** (a f
 | 12 | Wrong password | No |
 | 130 | Interrupted | No |
 
-A failure to lock the repository is handled by `lock-wait` and `restic-lock-retry-after` (see [Locks]({{% relref "/usage/locks" %}})), never by `retry`.
+A failure to lock the repository is handled by `lock-wait` and `restic-lock-retry-after` (see [Locks]({{% relref "/usage/locks" %}})), never by `retry`. The time spent in `retry-wait` does not count toward `lock-wait`.
 
 ## What runs again
 

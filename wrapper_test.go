@@ -1214,6 +1214,39 @@ func TestRunCommandRetryAfterFailureWithStdinCommand(t *testing.T) {
 	assert.Equal(t, 3, counter.count)
 }
 
+func TestRunCommandRetryWaitIsNotLockWait(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		lockWait := 5 * time.Minute
+		profile := config.NewProfile(nil, "name")
+		profile.Backup = &config.BackupSection{}
+		profile.Backup.Retry = 1
+		profile.Backup.RetryWait = maybe.SetDuration(10 * time.Minute)
+
+		ctx := &Context{
+			global:   &config.Global{ResticLockRetryAfter: constants.MinResticLockRetryDelay},
+			binary:   mockBinary,
+			profile:  profile,
+			command:  constants.CommandBackup,
+			request:  Request{arguments: []string{"--exit", "1"}},
+			sigChan:  make(chan os.Signal, 1),
+			terminal: term.NewTerminal(),
+		}
+		wrapper := newResticWrapper(ctx)
+		wrapper.lockWait = &lockWait
+		wrapper.startTime = time.Now()
+
+		err := wrapper.runCommand(constants.CommandBackup)
+		require.Error(t, err)
+
+		// the 10 minutes of "retry-wait" are not taken from "lock-wait"
+		remaining, enabled := wrapper.remainingLockRetryTime()
+		assert.True(t, enabled)
+		assert.Equal(t, lockWait, remaining)
+	})
+}
+
 func TestRunShellCommands(t *testing.T) {
 	t.Parallel()
 

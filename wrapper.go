@@ -892,6 +892,8 @@ func (r *resticWrapper) canRetryAfterFailure(command string, err error, summary 
 	if err := interruptibleSleep(wait, r.sigChan); err != nil {
 		return false, err
 	}
+	// Do not count retry-wait time as lock-wait time (to calc correct remaining lock-wait time)
+	r.executionTime += wait
 	return true, nil
 }
 
