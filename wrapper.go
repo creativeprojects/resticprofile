@@ -573,6 +573,10 @@ func (r *resticWrapper) runCommand(command string) error {
 				continue
 			}
 			if interruptedError == nil {
+				// closing the stream source marks stdin as consumed when restic read from it
+				if closeErr := streamSource.Close(); closeErr != nil {
+					return fmt.Errorf("%s on profile '%s'. Failed closing stream source: %w", r.command, r.profile.Name, closeErr)
+				}
 				retry, interruptedError = r.canRetryAfterFailure(command, err, summary, retries)
 				if retry {
 					retries++
@@ -874,6 +878,12 @@ func (r *resticWrapper) canRetryAfterFailure(command string, err error, summary 
 		return false, nil
 	}
 	if exitErr, ok := asExitError(err); !ok || exitErr.ExitCode() != constants.ResticExitCodeError {
+		return false, nil
+	}
+	if command == constants.CommandBackup && r.profile.Backup != nil && r.profile.Backup.UseStdin &&
+		len(r.profile.Backup.StdinCommand) == 0 && r.stdin == nil {
+		// stdin cannot be read twice (a "stdin-command" runs again for each attempt)
+		clog.Warningf("profile '%s': '%s' failed after reading stdin, which cannot be read again: not retrying", r.profile.Name, command)
 		return false, nil
 	}
 

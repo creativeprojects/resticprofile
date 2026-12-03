@@ -1156,6 +1156,64 @@ func TestRunCommandNoRetryAfterLockFailure(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestRunCommandNoRetryAfterStdinConsumed(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		profile := config.NewProfile(nil, "name")
+		profile.Backup = &config.BackupSection{UseStdin: true}
+		profile.Backup.Retry = 2
+
+		ctx := &Context{
+			binary:   mockBinary,
+			profile:  profile,
+			command:  constants.CommandBackup,
+			request:  Request{arguments: []string{"--stdin", "--exit", "1"}},
+			sigChan:  make(chan os.Signal, 1),
+			terminal: term.NewTerminal(),
+		}
+		counter := &summaryCounter{}
+		wrapper := newResticWrapper(ctx)
+		wrapper.stdin = io.NopCloser(strings.NewReader("content"))
+		wrapper.addProgress(counter)
+
+		start := time.Now()
+		err := wrapper.runCommand(constants.CommandBackup)
+		// the error comes from restic, not from reading stdin a second time
+		assert.EqualError(t, err, "backup on profile 'name': exit status 1")
+		assert.Equal(t, 1, counter.count)
+		// and no "retry-wait" before giving up
+		assert.Zero(t, time.Since(start))
+	})
+}
+
+func TestRunCommandRetryAfterFailureWithStdinCommand(t *testing.T) {
+	t.Parallel()
+
+	// not in a synctest bubble: "stdin-command" registers a signal channel
+	profile := config.NewProfile(nil, "name")
+	profile.Backup = &config.BackupSection{StdinCommand: []string{"echo content"}}
+	profile.Backup.Retry = 2
+	profile.Backup.RetryWait = maybe.SetDuration(time.Millisecond)
+	profile.ResolveConfiguration()
+
+	ctx := &Context{
+		binary:   mockBinary,
+		profile:  profile,
+		command:  constants.CommandBackup,
+		request:  Request{arguments: []string{"--stdin", "--exit", "1"}},
+		sigChan:  make(chan os.Signal, 1),
+		terminal: term.NewTerminal(),
+	}
+	counter := &summaryCounter{}
+	wrapper := newResticWrapper(ctx)
+	wrapper.addProgress(counter)
+
+	err := wrapper.runCommand(constants.CommandBackup)
+	assert.EqualError(t, err, "backup on profile 'name': exit status 1")
+	assert.Equal(t, 3, counter.count)
+}
+
 func TestRunShellCommands(t *testing.T) {
 	t.Parallel()
 

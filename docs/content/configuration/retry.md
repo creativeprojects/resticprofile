@@ -30,7 +30,7 @@ A failure to lock the repository is handled by `lock-wait` and `restic-lock-retr
 
 Only the restic command runs again. The `run-before` and `run-after` commands of the section are not repeated, and the `run-after-fail` and `send-after-fail` hooks only run once, after the last attempt failed.
 
-A backup that reads its `stdin` directly cannot be retried, as the input can only be read once. With `stdin-command`, the command runs again for each attempt.
+A backup that reads its `stdin` directly cannot be retried, as the input can only be read once: once restic has read it, the backup fails with the restic error, without waiting for `retry-wait`. With `stdin-command`, the command runs again for each attempt.
 
 ## Example
 
