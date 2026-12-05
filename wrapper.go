@@ -205,6 +205,7 @@ func (r *resticWrapper) runProfile() error {
 	r.startTime = time.Now()
 	profileShellCommands, shellCommands := r.profile.GetRunShellCommandsSections(r.command)
 	sendMonitoring := r.profile.GetMonitoringSections(r.command)
+	sectionStarted := false
 
 	err := lockRun(lockFile, r.profile.ForceLock, r.lockWait, r.sigChan, func(setPID lock.SetPID) error {
 		r.setPID = setPID
@@ -235,6 +236,7 @@ func (r *resticWrapper) runProfile() error {
 					runner = r.runnerWithBeforeAndAfter(shellCommands, r.command, runner)
 
 					// Execute command sequence
+					sectionStarted = true
 					err = runner()
 				}
 
@@ -247,7 +249,7 @@ func (r *resticWrapper) runProfile() error {
 			func(err error) {
 				r.sendAfterFail(sendMonitoring, r.command, err)
 				// "run-after-fail" in section (returns nil when no-error or not defined)
-				if r.runAfterFailCommands(shellCommands, err, r.command) == nil {
+				if !sectionStarted || r.runAfterFailCommands(shellCommands, err, r.command) == nil {
 					// "run-after-fail" in profile
 					_ = r.runAfterFailCommands(profileShellCommands, err, "")
 				}
