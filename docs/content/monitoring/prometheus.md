@@ -121,6 +121,9 @@ resticprofile_backup_processed_bytes{profile="prom"} 2.935621558e+09
 # HELP resticprofile_backup_status Backup status: 0=fail, 1=warning, 2=success.
 # TYPE resticprofile_backup_status gauge
 resticprofile_backup_status{profile="prom"} 2
+# HELP resticprofile_backup_success_time_seconds Last successful backup run (unixtime). Only present when the backup was successful.
+# TYPE resticprofile_backup_success_time_seconds gauge
+resticprofile_backup_success_time_seconds{profile="prom"} 1.747673785e+09
 # HELP resticprofile_backup_time_seconds Last backup run (unixtime).
 # TYPE resticprofile_backup_time_seconds gauge
 resticprofile_backup_time_seconds{profile="prom"} 1.747673785e+09
