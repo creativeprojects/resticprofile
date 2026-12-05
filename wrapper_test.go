@@ -295,6 +295,83 @@ func TestPostFailProfile(t *testing.T) {
 	_ = os.Remove(testFile)
 }
 
+func TestCommandAfterFailScope(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name             string
+		binary           string
+		command          string
+		profileRunBefore []string
+		sectionRunBefore []string
+		sectionAfterFail bool
+		expectedError    string
+	}{
+		{
+			name:             "profile run-before fails",
+			binary:           "echo",
+			command:          constants.CommandBackup,
+			profileRunBefore: []string{"exit 1"},
+			expectedError:    "run-before on profile 'name': exit status 1",
+		},
+		{
+			name:             "command fails",
+			binary:           "exit",
+			command:          "1",
+			profileRunBefore: []string{"exit 0"},
+			sectionAfterFail: true,
+			expectedError:    "1 on profile 'name': exit status 1",
+		},
+		{
+			name:             "section run-before fails",
+			binary:           "echo",
+			command:          constants.CommandBackup,
+			profileRunBefore: []string{"exit 0"},
+			sectionRunBefore: []string{"exit 1"},
+			sectionAfterFail: true,
+			expectedError:    "run-before backup on profile 'name': exit status 1",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			tempDir := t.TempDir()
+			sectionFile := filepath.Join(tempDir, "section-after-fail.txt")
+			profileFile := filepath.Join(tempDir, "profile-after-fail.txt")
+			profile := config.NewProfile(nil, "name")
+			profile.RunBefore = test.profileRunBefore
+			profile.RunAfterFail = []string{fmt.Sprintf(`echo failed > "%s"`, profileFile)}
+			sectionCommands := config.RunShellCommandsSection{
+				RunBefore:    test.sectionRunBefore,
+				RunAfterFail: []string{fmt.Sprintf(`echo failed > "%s"`, sectionFile)},
+			}
+			if test.command == constants.CommandBackup {
+				profile.Backup = &config.BackupSection{}
+				profile.Backup.RunShellCommandsSection = sectionCommands
+			} else {
+				profile.OtherSections[test.command] = &config.GenericSection{
+					RunShellCommandsSection: sectionCommands,
+				}
+			}
+			ctx := &Context{
+				binary:   test.binary,
+				profile:  profile,
+				command:  test.command,
+				terminal: term.NewTerminal(),
+			}
+			wrapper := newResticWrapper(ctx)
+			err := wrapper.runProfile()
+			assert.EqualError(t, err, test.expectedError)
+			if test.sectionAfterFail {
+				assert.FileExists(t, sectionFile)
+			} else {
+				assert.NoFileExists(t, sectionFile)
+			}
+			assert.FileExists(t, profileFile)
+		})
+	}
+}
+
 func TestFinallyProfile(t *testing.T) {
 	t.Parallel()
 
