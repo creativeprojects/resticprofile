@@ -76,11 +76,14 @@ func NewMetrics(profile, group, version string, resticversion string, configLabe
 		p.backup.bytesTotal,
 		p.backup.status,
 		p.backup.time,
+		p.backup.successTime,
 	)
 	return p
 }
 
-func (p *Metrics) BackupResults(status Status, summary monitor.Summary) {
+func (p *Metrics) BackupResults(status Status, countsAsSuccess bool, summary monitor.Summary) {
+	now := float64(time.Now().Unix())
+
 	p.backup.duration.With(p.labels).Set(summary.Duration.Seconds())
 
 	p.backup.filesNew.With(p.labels).Set(float64(summary.FilesNew))
@@ -96,7 +99,10 @@ func (p *Metrics) BackupResults(status Status, summary monitor.Summary) {
 	p.backup.bytesAddedPacked.With(p.labels).Set(float64(summary.BytesAddedPacked))
 	p.backup.bytesTotal.With(p.labels).Set(float64(summary.BytesTotal))
 	p.backup.status.With(p.labels).Set(float64(status))
-	p.backup.time.With(p.labels).Set(float64(time.Now().Unix()))
+	p.backup.time.With(p.labels).Set(now)
+	if countsAsSuccess {
+		p.backup.successTime.With(p.labels).Set(now)
+	}
 }
 
 func (p *Metrics) SaveTo(filename string) error {

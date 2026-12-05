@@ -26,6 +26,7 @@ type BackupMetrics struct {
 	bytesTotal       *prometheus.GaugeVec
 	status           *prometheus.GaugeVec
 	time             *prometheus.GaugeVec
+	successTime      *prometheus.GaugeVec
 }
 
 func newBackupMetrics(labels []string) BackupMetrics {
@@ -107,6 +108,12 @@ func newBackupMetrics(labels []string) BackupMetrics {
 			Subsystem: backup,
 			Name:      "time_seconds",
 			Help:      "Last backup run (unixtime).",
+		}, labels),
+		successTime: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace: namespace,
+			Subsystem: backup,
+			Name:      "success_time_seconds",
+			Help:      "Last successful backup run (unixtime). Only present when the backup was successful.",
 		}, labels),
 	}
 	return backupMetrics

@@ -49,7 +49,9 @@ func (p *Progress) Summary(command string, summary monitor.Summary, stderr strin
 	case monitor.IsError(result):
 		status = StatusFailed
 	}
-	p.metrics.BackupResults(status, summary)
+	countsAsSuccess := status == StatusSuccess ||
+		(status == StatusWarning && p.profile.Backup != nil && p.profile.Backup.NoErrorOnWarning)
+	p.metrics.BackupResults(status, countsAsSuccess, summary)
 
 	if p.profile.PrometheusSaveToFile != "" {
 		err := p.metrics.SaveTo(p.profile.PrometheusSaveToFile)
