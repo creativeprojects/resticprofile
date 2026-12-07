@@ -28,6 +28,7 @@ func main() {
 	exit := 0
 	arguments := false
 	sleep := 0
+	repeat := 1
 	flags := flag.NewFlagSet("mock", flag.ContinueOnError)
 	flags.Usage = func() {}
 	flags.SetOutput(io.Discard)
@@ -37,6 +38,7 @@ func main() {
 	flags.IntVar(&exit, "exit", 0, "set exit code")
 	flags.BoolVar(&arguments, "args", false, "display command line arguments")
 	flags.IntVar(&sleep, "sleep", 0, "sleep timer in ms")
+	flags.IntVar(&repeat, "repeat", 1, "send the stderr message this many times")
 
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -79,7 +81,7 @@ func main() {
 			}
 		}
 
-		fmt.Fprintf(os.Stderr, "%s\n", stderr)
+		fmt.Fprint(os.Stderr, strings.Repeat(stderr+"\n", repeat))
 	}
 
 	if stdin {
