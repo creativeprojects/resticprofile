@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/creativeprojects/resticprofile/monitor"
 	"github.com/creativeprojects/resticprofile/platform"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -561,4 +562,29 @@ func TestCanAnalyseWithCustomPattern(t *testing.T) {
 	_, _, err = cmd.Run()
 	assert.NoError(t, err)
 	assert.Equal(t, expectedLine, reportedLine)
+}
+
+func TestLargeStderrWithScanStdout(t *testing.T) {
+	t.Parallel()
+
+	cmd := NewCommand(mockBinary, []string{"test", "--stderr", "error", "--repeat", "20000", "--args"})
+	cmd.Stdout = &bytes.Buffer{}
+	cmd.Stderr = &bytes.Buffer{}
+	cmd.ScanStdout = func(r io.Reader, _ *monitor.Summary, w io.Writer) error {
+		_, err := io.Copy(w, r)
+		return err
+	}
+
+	done := make(chan string, 1)
+	go func() {
+		_, stderr, _ := cmd.Run()
+		done <- stderr
+	}()
+	select {
+	case stderr := <-done:
+		assert.Len(t, stderr, 20000*len("error\n"))
+		assert.Contains(t, cmd.Stdout.(*bytes.Buffer).String(), "command: test")
+	case <-time.After(10 * time.Second):
+		t.Fatal("command did not return while stderr was full")
+	}
 }

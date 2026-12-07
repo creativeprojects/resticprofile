@@ -142,6 +142,22 @@ func (c *Command) Run() (monitor.Summary, string, error) {
 		}()
 	}
 
+	// handle command errors
+	errors := &bytes.Buffer{}
+	stderrDone := make(chan error, 1)
+
+	// send error output to buffer & stderr, while stdout is being scanned
+	if stderr != nil {
+		stderrOutput := c.Stderr
+		if stderrOutput == nil {
+			stderrOutput = os.Stderr
+		}
+
+		go func() {
+			stderrDone <- c.analyser.AnalyseLines(io.TeeReader(stderr, io.MultiWriter(stderrOutput, errors)))
+		}()
+	}
+
 	// output scanner
 	if stdout != nil {
 		err = c.ScanStdout(stdout, &summary, c.Stdout)
@@ -150,17 +166,8 @@ func (c *Command) Run() (monitor.Summary, string, error) {
 		}
 	}
 
-	// handle command errors
-	errors := &bytes.Buffer{}
-
-	// send error output to buffer & stderr
 	if stderr != nil {
-		stderrOutput := c.Stderr
-		if stderrOutput == nil {
-			stderrOutput = os.Stderr
-		}
-
-		err = c.analyser.AnalyseLines(io.TeeReader(stderr, io.MultiWriter(stderrOutput, errors)))
+		err = <-stderrDone
 		if err != nil {
 			clog.Errorf("failed reading stderr from command: %s ; Cause: %s", command, err.Error())
 		}
