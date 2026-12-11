@@ -203,13 +203,15 @@ func (b *BackupSection) resolve(profile *Profile) {
 	if len(b.StdinCommand) > 0 {
 		b.UseStdin = true
 	}
+	b.SourceBase = fixPath(strings.TrimSpace(b.SourceBase), expandEnv, expandUserHome)
+
 	// Resolve symlinks if we send relative paths to restic (to match paths in snapshots)
 	if b.SourceRelative {
 		if dir := strings.TrimSpace(profile.BaseDir); dir != "" {
 			profile.BaseDir = evaluateSymlinks(dir)
 		}
-		if dir := strings.TrimSpace(b.SourceBase); dir != "" {
-			b.SourceBase = evaluateSymlinks(dir)
+		if b.SourceBase != "" {
+			b.SourceBase = evaluateSymlinks(b.SourceBase)
 		}
 	}
 	// Resolve source paths
@@ -684,7 +686,6 @@ func (p *Profile) SetRootPath(rootPath string) {
 func (p *Profile) resolveSourcePath(sourceBase string, relativePaths bool, sourcePaths ...string) []string {
 	var applySourceBase, applyBaseDir pathFix
 
-	sourceBase = fixPath(strings.TrimSpace(sourceBase), expandEnv, expandUserHome)
 	// When "source-relative" is set, the source paths are relative to the "source-base"
 	if !relativePaths {
 		// Backup source is NOT relative to the configuration, but to PWD or sourceBase (if not empty)
