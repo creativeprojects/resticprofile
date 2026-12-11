@@ -738,6 +738,30 @@ func TestResolveSourcesAgainstBase(t *testing.T) {
 	})
 }
 
+func TestResolveRelativeBackupSourceBase(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("RP_TEST_SOURCE_BASE", filepath.ToSlash(base))
+	t.Setenv("HOME", filepath.ToSlash(base))
+	t.Setenv("USERPROFILE", filepath.ToSlash(base))
+
+	for name, sourceBase := range map[string]string{
+		"environment": "${RP_TEST_SOURCE_BASE}",
+		"home":        "~",
+	} {
+		t.Run(name, func(t *testing.T) {
+			profile, err := getResolvedProfile("toml", fmt.Sprintf(`
+				[profile.backup]
+				source-relative = true
+				source-base = %q
+				source = ["src"]
+			`, sourceBase), "profile")
+			require.NoError(t, err)
+			assert.Equal(t, evaluateSymlinks(base), profile.Backup.SourceBase)
+			assert.Equal(t, []string{"src"}, profile.Backup.Source)
+		})
+	}
+}
+
 func TestPathAndTagInRetention(t *testing.T) {
 	cwd, err := filepath.Abs(".")
 	require.NoError(t, err)
