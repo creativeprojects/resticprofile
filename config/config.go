@@ -75,6 +75,14 @@ func formatFromExtension(configFile string) string {
 // LoadFile loads configuration from file
 // Leave format blank for auto-detection from the file extension
 func LoadFile(configFile, format string) (config *Config, err error) {
+	// Keep the path absolute, so paths relative to the configuration directory
+	// still resolve correctly after the working directory changes (e.g. to base-dir).
+	absoluteConfigFile, absErr := filepath.Abs(configFile)
+	if absErr != nil {
+		return nil, fmt.Errorf("cannot resolve configuration file path: %w", absErr)
+	}
+	configFile = absoluteConfigFile
+
 	if format == "" {
 		format = formatFromExtension(configFile)
 	}

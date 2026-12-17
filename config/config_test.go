@@ -20,6 +20,34 @@ type testTemplate struct {
 	config string
 }
 
+func TestLoadFileRelativePathAfterChdir(t *testing.T) {
+	configDir := t.TempDir()
+	configFile := filepath.Join(configDir, "profiles.toml")
+	content := []byte(`
+version = "1"
+
+[default]
+base-dir = "."
+repository = "{{ .ConfigDir }}/repo"
+password-file = "key"
+`)
+	require.NoError(t, os.WriteFile(configFile, content, 0600))
+
+	t.Chdir(configDir)
+	cfg, err := LoadFile("profiles.toml", "")
+	require.NoError(t, err)
+
+	// Simulate changing to base-dir after the configuration was loaded.
+	t.Chdir(t.TempDir())
+
+	profile, err := cfg.GetProfile("default")
+	require.NoError(t, err)
+
+	assert.Equal(t, configFile, cfg.GetConfigFile())
+	assert.Equal(t, filepath.ToSlash(filepath.Join(configDir, "repo")), profile.Repository.String())
+	assert.Equal(t, filepath.Join(configDir, "key"), profile.PasswordFile)
+}
+
 func TestIsSet(t *testing.T) {
 	testData := []testTemplate{
 		{FormatTOML, `
