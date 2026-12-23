@@ -290,3 +290,15 @@ func TestCloseHandlerRunsDaemonReload(t *testing.T) {
 	handler.addReloadHook(systemd.UserUnit)
 	handler.Close()
 }
+
+func TestToScheduleConfigWithoutCommandLine(t *testing.T) {
+	// a unit file without ExecStart gives an empty command line, this must not panic
+	var cfg Config
+	require.NotPanics(t, func() {
+		cfg = toScheduleConfig(systemd.Config{Title: "profile", SubTitle: "backup"})
+	})
+	assert.Equal(t, "profile", cfg.ProfileName)
+	assert.Equal(t, "backup", cfg.CommandName)
+	assert.Empty(t, cfg.Command)
+	assert.Empty(t, cfg.Arguments.RawArgs())
+}
