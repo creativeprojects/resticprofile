@@ -557,11 +557,13 @@ func getConfigs(profileName string, unitType systemd.UnitType) ([]Config, error)
 
 func toScheduleConfig(systemdConfig systemd.Config) Config {
 	var command string
+	var cmdArgs []string
 	cmdLine := shell.SplitArguments(systemdConfig.CommandLine)
 	if len(cmdLine) > 0 {
 		command = cmdLine[0]
+		cmdArgs = cmdLine[1:]
 	}
-	args := NewCommandArguments(cmdLine[1:])
+	args := NewCommandArguments(cmdArgs)
 
 	cfg := Config{
 		ConfigFile:       args.ConfigFile(),
