@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -705,4 +706,62 @@ password-file = "key"
 	passwordFile, err := filepath.Abs(profile.PasswordFile)
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(configDir, "key"), passwordFile)
+}
+
+func TestConfigFileAnchoredToOpenedDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks may need privileges on Windows")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	a, b, c := filepath.Join(root, "a"), filepath.Join(root, "b"), filepath.Join(root, "c")
+	for _, d := range []string{a, b, c} {
+		require.NoError(t, os.MkdirAll(d, 0o755))
+	}
+	// a/link -> b/sub ; so "link/../profiles.toml" opens b/profiles.toml (lexically it would be a/profiles.toml)
+	require.NoError(t, os.MkdirAll(filepath.Join(b, "sub"), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(b, "sub"), filepath.Join(a, "link")))
+	content := []byte("version = \"1\"\n[default]\npassword-file = \"key\"\n")
+	require.NoError(t, os.WriteFile(filepath.Join(b, "profiles.toml"), content, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(a, "profiles.toml"), content, 0o600))
+
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+
+	require.NoError(t, os.Chdir(a))
+	cfg, err := LoadFile("link/../profiles.toml", "")
+	require.NoError(t, err)
+
+	// unchanged working directory: the path stays as configured
+	profile, err := cfg.GetProfile("default")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join("link", "..", "key"), profile.PasswordFile)
+
+	// changed working directory: must resolve into the directory that was actually read
+	require.NoError(t, os.Chdir(c))
+	profile, err = cfg.GetProfile("default")
+	require.NoError(t, err)
+	abs, err := filepath.Abs(profile.PasswordFile)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(b, "key"), abs)
+}
+
+func TestConfigFilePathKeptWhenWorkingDirectoryUnchanged(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	dir := filepath.Join(root, "cfg")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "profiles.toml"), []byte("version = \"1\"\n[default]\npassword-file = \"key\"\n"), 0o600))
+
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+	require.NoError(t, os.Chdir(dir))
+
+	cfg, err := LoadFile(filepath.Join("..", "cfg", "profiles.toml"), "")
+	require.NoError(t, err)
+	profile, err := cfg.GetProfile("default")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join("..", "cfg", "key"), profile.PasswordFile)
 }

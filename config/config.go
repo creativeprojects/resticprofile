@@ -30,6 +30,7 @@ type Config struct {
 	format          string
 	configFile      string
 	configFileAbs   string // absolute path of configFile, captured when loading (the working directory can change later)
+	configWorkDir   string // working directory when the configuration was loaded
 	includeFiles    []string
 	envFiles        []string
 	lastProfileKey  string
@@ -82,9 +83,7 @@ func LoadFile(configFile, format string) (config *Config, err error) {
 
 	config = newConfig(format)
 	config.configFile = configFile
-	if absFile, absErr := filepath.Abs(configFile); absErr == nil {
-		config.configFileAbs = absFile
-	}
+	config.captureConfigFileLocation()
 
 	readAndAdd := func(configFile string, replace bool) error {
 		clog.Debugf("loading: %s", configFile)
@@ -286,6 +285,29 @@ func (c *Config) applyMixins(allUsesToApply []map[string][]*mixinUse) (err error
 	return
 }
 
+// captureConfigFileLocation records where the configuration file lives, while the working directory is still the one
+// used to open it. Only the directory is resolved through symlinks (as os.Open does, so "link/../file" is followed
+// like the kernel does); the file name is kept as is.
+func (c *Config) captureConfigFileLocation() {
+	wd, err := os.Getwd()
+	if err != nil {
+		return
+	}
+	dir, base := filepath.Split(c.configFile)
+	if dir == "" {
+		dir = "."
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return
+	}
+	c.configWorkDir = wd
+	c.configFileAbs = filepath.Join(absDir, base)
+}
+
 func (c *Config) loadTemplates() error {
 	return c.reloadTemplates(newTemplateData(c.currentConfigFile(), "default", ""))
 }
@@ -428,6 +450,9 @@ func (c *Config) currentConfigFile() string {
 		return c.configFile
 	}
 	if wd, err := os.Getwd(); err == nil {
+		if wd == c.configWorkDir {
+			return c.configFile // unchanged working directory: keep the path as configured
+		}
 		if rel, err := filepath.Rel(wd, c.configFileAbs); err == nil {
 			return rel
 		}
