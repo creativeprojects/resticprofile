@@ -672,3 +672,37 @@ func FuzzConfigTOML(f *testing.F) {
 		}
 	})
 }
+
+func TestRelativeConfigFileSurvivesWorkingDirectoryChange(t *testing.T) {
+	resolved, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	configDir := filepath.ToSlash(resolved)
+	otherDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "profiles.toml"), []byte(`
+version = "1"
+[default]
+repository = "{{ .ConfigDir }}/repo"
+password-file = "key"
+`), 0o600))
+
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+
+	// load the configuration using a relative file name
+	require.NoError(t, os.Chdir(configDir))
+	cfg, err := LoadFile("profiles.toml", "")
+	require.NoError(t, err)
+
+	// resticprofile changes into the "base-dir" of the profile and then reloads the profile
+	require.NoError(t, os.Chdir(otherDir))
+	profile, err := cfg.GetProfile("default")
+	require.NoError(t, err)
+	require.NotNil(t, profile)
+
+	assert.Equal(t, configDir+"/repo", profile.Repository.String())
+	// the path may stay relative, but it must point into the config directory from the new working directory
+	passwordFile, err := filepath.Abs(profile.PasswordFile)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(configDir, "key"), passwordFile)
+}
