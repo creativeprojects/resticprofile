@@ -432,7 +432,8 @@ func (c *Config) currentConfigFile() string {
 			return rel
 		}
 	}
-	return c.configFile
+	// no relative path possible (e.g. different Windows volumes): the absolute path is always valid
+	return c.configFileAbs
 }
 
 // GetConfigFile returns the config file used
