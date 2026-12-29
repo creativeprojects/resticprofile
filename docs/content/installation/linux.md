@@ -32,6 +32,21 @@ Learn more: https://docs.wakemeops.com/packages/resticprofile/
 
 These packages are managed by a third party.
 
+## Fedora package
+
+VinVel publishes a package for [resticprofile on copr](https://copr.fedorainfracloud.org/coprs/vinvel/resticprofile). It pulls in restic automatically as a dependency.
+
+To install, enter:
+
+```shell
+sudo dnf copr enable vinvel/resticprofile
+sudo dnf install resticprofile
+```
+
+Learn more about copr: https://copr.fedorainfracloud.org/
+
+This package is managed by a third party.
+
 ## Installation with homebrew for Linux
 
 There's a Linux [homebrew](https://brew.sh/) tap for resticprofile:
