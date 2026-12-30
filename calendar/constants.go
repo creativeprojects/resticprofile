@@ -22,7 +22,7 @@ var (
 		"monday",
 		"tuesday",
 		"wednesday",
-		"thusday",
+		"thursday",
 		"friday",
 		"saturday",
 		"sunday",
