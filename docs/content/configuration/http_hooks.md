@@ -450,7 +450,7 @@ To record the restic exit code on the check instead of a plain failure, use `htt
 
 ### Example sending monitoring information to Heartbell:
 
-[Heartbell](https://heartbell.dev/?ref=resticprofile) ping URLs use the same scheme as Healthchecks.io: `/start` when the job starts, the bare URL on success, and `/fail` on failure. A check and its ping URL come from one HTTP call, with no sign-up: `curl -fsS -X PUT https://heartbell.dev/v1/checks/restic-backup -H 'content-type: application/json' -d '{"every":"PT30M"}'` returns the `ping_url` to use below. The first 1 KB of a POST body is stored as the ping message.
+[Heartbell](https://heartbell.dev/?ref=resticprofile) ping URLs use the same scheme as Healthchecks.io: `/start` when the job starts, the bare URL on success, and `/fail` on failure. A check and its ping URL come from one HTTP call, with no sign-up: `curl -fsS -X PUT 'https://heartbell.dev/v1/checks/restic-backup?ref=resticprofile' -H 'content-type: application/json' -d '{"every":"PT30M"}'` returns the `ping_url` to use below and an `alert_url`: open it to choose where alerts go (Telegram, email or push). Until then, failures and missed runs are only recorded on the check. The first 1 KB of a POST body is stored as the ping message.
 
 {{< tabs groupid="config-with-json" >}}
 {{% tab title="toml" %}}
