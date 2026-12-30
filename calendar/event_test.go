@@ -371,6 +371,13 @@ func TestDaysOfWeekValues(t *testing.T) {
 		{"thu", int(time.Thursday)},
 		{"fri", int(time.Friday)},
 		{"sat", int(time.Saturday)},
+		{"sunday", int(time.Sunday)},
+		{"monday", int(time.Monday)},
+		{"tuesday", int(time.Tuesday)},
+		{"wednesday", int(time.Wednesday)},
+		{"thursday", int(time.Thursday)},
+		{"friday", int(time.Friday)},
+		{"saturday", int(time.Saturday)},
 	}
 
 	for _, testItem := range testData {
