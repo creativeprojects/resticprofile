@@ -448,6 +448,77 @@ profile:
 
 To record the restic exit code on the check instead of a plain failure, use `https://watchgoose.com/ping/addffa72-da17-40ae-be9c-ff591afb942a/${ERROR_EXIT_CODE}` as the `send-after-fail` URL.
 
+### Example sending monitoring information to Heartbell:
+
+[Heartbell](https://heartbell.dev/?ref=resticprofile) ping URLs use the same scheme as Healthchecks.io: `/start` when the job starts, the bare URL on success, and `/fail` on failure. A check and its ping URL come from one HTTP call, with no sign-up: `curl -fsS -X PUT 'https://heartbell.dev/v1/checks/restic-backup?ref=resticprofile' -H 'content-type: application/json' -d '{"every":"PT30M","grace":"PT20M"}'` returns the `ping_url` to use below and an `alert_url`: open it to choose where alerts go (Telegram, email or push). Until then, failures and missed runs are only recorded on the check. Set `grace` (an ISO 8601 duration, at least `PT1M`) to your longest expected backup time: it is counted from the `/start` ping, and the default is 10% of the period (3 minutes here). Opening `alert_url` does not claim the account; unclaimed accounts and their checks are deleted after 14 days. To keep it, call `POST https://heartbell.dev/v1/agent/claim` with `account.token` as a Bearer token and open the `claim_url` it returns. The first 1 KB of a POST body is stored as the ping message.
+
+{{< tabs groupid="config-with-json" >}}
+{{% tab title="toml" %}}
+
+```toml
+version = "1"
+
+[profile]
+
+  [profile.backup]
+  source = "/source"
+  schedule = [ "*:00,30" ]
+  schedule-permission = "user"
+
+    [profile.backup.send-before]
+    method = "HEAD"
+    url = "https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/start"
+
+    [profile.backup.send-after]
+    method = "HEAD"
+    url = "https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a"
+
+    [profile.backup.send-after-fail]
+    method = "POST"
+    url = "https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/fail"
+    body = "${ERROR}\n\n${ERROR_STDERR}"
+
+      [[profile.backup.send-after-fail.headers]]
+      name = "Content-Type"
+      value = "text/plain; charset=UTF-8"
+```
+
+{{% /tab %}}
+{{% tab title="yaml" %}}
+
+```yaml
+version: "1"
+
+profile:
+
+    backup:
+        source: "/source"
+        schedule:
+          - "*:00,30"
+        schedule-permission: user
+
+        send-before:
+            method: HEAD
+            url: https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/start
+
+        send-after:
+            method: HEAD
+            url: https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a
+
+        send-after-fail:
+            method: POST
+            url: https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/fail
+            body: "${ERROR}\n\n${ERROR_STDERR}"
+            headers:
+              - name: Content-Type
+                value: "text/plain; charset=UTF-8"
+```
+
+{{% /tab %}}
+{{< /tabs >}}
+
+To record the restic exit code on the check, append `/${ERROR_EXIT_CODE}` to the `ping_url` of your check and use that as the `send-after-fail` URL.
+
 ### order of `send-*`
 
 Here's the flow of HTTP hooks:
