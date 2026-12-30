@@ -448,6 +448,77 @@ profile:
 
 To record the restic exit code on the check instead of a plain failure, use `https://watchgoose.com/ping/addffa72-da17-40ae-be9c-ff591afb942a/${ERROR_EXIT_CODE}` as the `send-after-fail` URL.
 
+### Example sending monitoring information to Heartbell:
+
+[Heartbell](https://heartbell.dev/?ref=resticprofile) ping URLs use the same scheme as Healthchecks.io: `/start` when the job starts, the bare URL on success, and `/fail` on failure. A check and its ping URL come from one HTTP call, with no sign-up: `curl -fsS -X PUT https://heartbell.dev/v1/checks/restic-backup -H 'content-type: application/json' -d '{"every":"PT30M"}'` returns the `ping_url` to use below. The first 1 KB of a POST body is stored as the ping message.
+
+{{< tabs groupid="config-with-json" >}}
+{{% tab title="toml" %}}
+
+```toml
+version = "1"
+
+[profile]
+
+  [profile.backup]
+  source = "/source"
+  schedule = [ "*:00,30" ]
+  schedule-permission = "user"
+
+    [profile.backup.send-before]
+    method = "HEAD"
+    url = "https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/start"
+
+    [profile.backup.send-after]
+    method = "HEAD"
+    url = "https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a"
+
+    [profile.backup.send-after-fail]
+    method = "POST"
+    url = "https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/fail"
+    body = "${ERROR}\n\n${ERROR_STDERR}"
+
+      [[profile.backup.send-after-fail.headers]]
+      name = "Content-Type"
+      value = "text/plain; charset=UTF-8"
+```
+
+{{% /tab %}}
+{{% tab title="yaml" %}}
+
+```yaml
+version: "1"
+
+profile:
+
+    backup:
+        source: "/source"
+        schedule:
+          - "*:00,30"
+        schedule-permission: user
+
+        send-before:
+            method: HEAD
+            url: https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/start
+
+        send-after:
+            method: HEAD
+            url: https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a
+
+        send-after-fail:
+            method: POST
+            url: https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/fail
+            body: "${ERROR}\n\n${ERROR_STDERR}"
+            headers:
+              - name: Content-Type
+                value: "text/plain; charset=UTF-8"
+```
+
+{{% /tab %}}
+{{< /tabs >}}
+
+To record the restic exit code on the check, use `https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/${ERROR_EXIT_CODE}` as the `send-after-fail` URL.
+
 ### order of `send-*`
 
 Here's the flow of HTTP hooks:
