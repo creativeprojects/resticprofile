@@ -517,7 +517,7 @@ profile:
 {{% /tab %}}
 {{< /tabs >}}
 
-To record the restic exit code on the check, use `https://heartbell.dev/p/addffa72-da17-40ae-be9c-ff591afb942a/${ERROR_EXIT_CODE}` as the `send-after-fail` URL.
+To record the restic exit code on the check, append `/${ERROR_EXIT_CODE}` to the `ping_url` of your check and use that as the `send-after-fail` URL.
 
 ### order of `send-*`
 
