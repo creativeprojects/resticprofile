@@ -791,3 +791,44 @@ func TestConfigFilePathKeptWhenWorkingDirectoryUnchanged(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join("..", "cfg", "key"), profile.PasswordFile)
 }
+
+func TestConfigFileFromSymlinkedWorkingDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks may need privileges on Windows")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	physical := filepath.Join(root, "physical", "cfg")
+	other := filepath.Join(root, "other")
+	for _, d := range []string{physical, other} {
+		require.NoError(t, os.MkdirAll(d, 0o755))
+	}
+	// root/alias -> root/physical/cfg ; "../cfg" from root/alias is root/physical/cfg, not root/cfg
+	alias := filepath.Join(root, "alias")
+	require.NoError(t, os.Symlink(physical, alias))
+	require.NoError(t, os.WriteFile(filepath.Join(physical, "profiles.toml"), []byte("version = \"1\"\n[default]\npassword-file = \"key\"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(physical, "key"), nil, 0o600))
+
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+
+	// os.Getwd returns $PWD when it names the current directory: the logical path through the symlink
+	require.NoError(t, os.Chdir(alias))
+	t.Setenv("PWD", alias)
+	current, err := os.Getwd()
+	require.NoError(t, err)
+	require.Equal(t, alias, current)
+
+	cfg, err := LoadFile(filepath.Join("..", "cfg", "profiles.toml"), "")
+	require.NoError(t, err)
+
+	require.NoError(t, os.Chdir(other))
+	profile, err := cfg.GetProfile("default")
+	require.NoError(t, err)
+	passwordFile, err := filepath.Abs(profile.PasswordFile)
+	require.NoError(t, err)
+	passwordFile, err = filepath.EvalSymlinks(passwordFile)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(physical, "key"), passwordFile)
+}

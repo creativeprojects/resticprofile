@@ -301,15 +301,25 @@ func (c *Config) captureConfigFileLocation() {
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved
 	}
-	absDir, err := filepath.Abs(dir)
-	if err != nil {
-		return
+	// the resolved dir can still start with "..", which the kernel applies to the physical working directory,
+	// while os.Getwd can return a logical path through a symlink (from $PWD)
+	absDir := dir
+	if !filepath.IsAbs(absDir) {
+		absDir = filepath.Join(physicalPath(wd), absDir)
 	}
 	c.configWorkDir = wd
 	c.configFileAbs = filepath.Join(absDir, base)
 	// filepath.Dir cleans the path lexically, so "link/../file" gives "." and no longer goes through the symlink:
 	// keep the configured spelling only when its directory is still the one that was opened
 	c.configDirIntact = sameDirectory(filepath.Dir(c.configFile), absDir)
+}
+
+// physicalPath returns path with all symlinks resolved, or path itself when they cannot be resolved
+func physicalPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
 }
 
 // sameDirectory reports whether both paths name the same existing directory
@@ -470,7 +480,7 @@ func (c *Config) currentConfigFile() string {
 		if wd == c.configWorkDir && c.configDirIntact {
 			return c.configFile // unchanged working directory: keep the path as configured
 		}
-		if rel, err := filepath.Rel(wd, c.configFileAbs); err == nil {
+		if rel, err := filepath.Rel(physicalPath(wd), c.configFileAbs); err == nil {
 			return rel
 		}
 	}
