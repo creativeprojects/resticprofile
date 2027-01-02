@@ -29,6 +29,9 @@ type Config struct {
 	keyDelim        string
 	format          string
 	configFile      string
+	configFileAbs   string // absolute path of configFile, captured when loading (the working directory can change later)
+	configWorkDir   string // working directory when the configuration was loaded
+	configDirIntact bool   // filepath.Dir(configFile) is the directory configFileAbs is in
 	includeFiles    []string
 	envFiles        []string
 	lastProfileKey  string
@@ -81,6 +84,7 @@ func LoadFile(configFile, format string) (config *Config, err error) {
 
 	config = newConfig(format)
 	config.configFile = configFile
+	config.captureConfigFileLocation()
 
 	readAndAdd := func(configFile string, replace bool) error {
 		clog.Debugf("loading: %s", configFile)
@@ -282,8 +286,57 @@ func (c *Config) applyMixins(allUsesToApply []map[string][]*mixinUse) (err error
 	return
 }
 
+// captureConfigFileLocation records where the configuration file lives, while the working directory is still the one
+// used to open it. Only the directory is resolved through symlinks (as os.Open does, so "link/../file" is followed
+// like the kernel does); the file name is kept as is.
+func (c *Config) captureConfigFileLocation() {
+	wd, err := os.Getwd()
+	if err != nil {
+		return
+	}
+	dir, base := filepath.Split(c.configFile)
+	if dir == "" {
+		dir = "."
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	// the resolved dir can still start with "..", which the kernel applies to the physical working directory,
+	// while os.Getwd can return a logical path through a symlink (from $PWD)
+	absDir := dir
+	if !filepath.IsAbs(absDir) {
+		absDir = filepath.Join(physicalPath(wd), absDir)
+	}
+	c.configWorkDir = wd
+	c.configFileAbs = filepath.Join(absDir, base)
+	// filepath.Dir cleans the path lexically, so "link/../file" gives "." and no longer goes through the symlink:
+	// keep the configured spelling only when its directory is still the one that was opened
+	c.configDirIntact = sameDirectory(filepath.Dir(c.configFile), absDir)
+}
+
+// physicalPath returns path with all symlinks resolved, or path itself when they cannot be resolved
+func physicalPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
+}
+
+// sameDirectory reports whether both paths name the same existing directory
+func sameDirectory(first, second string) bool {
+	firstInfo, err := os.Stat(first)
+	if err != nil {
+		return false
+	}
+	secondInfo, err := os.Stat(second)
+	if err != nil {
+		return false
+	}
+	return os.SameFile(firstInfo, secondInfo)
+}
+
 func (c *Config) loadTemplates() error {
-	return c.reloadTemplates(newTemplateData(c.configFile, "default", ""))
+	return c.reloadTemplates(newTemplateData(c.currentConfigFile(), "default", ""))
 }
 
 func (c *Config) reloadTemplates(data TemplateData) error {
@@ -416,6 +469,25 @@ func (c *Config) IsSet(key ...string) bool {
 	return c.viper.IsSet(flatKey)
 }
 
+// currentConfigFile returns the path of the configuration file valid for the current working directory.
+// A relative configFile is only valid in the directory it was loaded from, the working directory
+// changes when a profile sets "base-dir".
+func (c *Config) currentConfigFile() string {
+	if c.configFileAbs == "" || filepath.IsAbs(c.configFile) {
+		return c.configFile
+	}
+	if wd, err := os.Getwd(); err == nil {
+		if wd == c.configWorkDir && c.configDirIntact {
+			return c.configFile // unchanged working directory: keep the path as configured
+		}
+		if rel, err := filepath.Rel(physicalPath(wd), c.configFileAbs); err == nil {
+			return rel
+		}
+	}
+	// no relative path possible (e.g. different Windows volumes): the absolute path is always valid
+	return c.configFileAbs
+}
+
 // GetConfigFile returns the config file used
 func (c *Config) GetConfigFile() string {
 	return c.configFile
@@ -488,7 +560,7 @@ func (c *Config) GetGlobalSection() (*Global, error) {
 	// All files in the configuration are relative to the configuration file,
 	// NOT the folder where resticprofile is started
 	// So we need to fix all relative files
-	rootPath := filepath.Dir(c.GetConfigFile())
+	rootPath := filepath.Dir(c.currentConfigFile())
 	if rootPath != "." {
 		rootPathMessage.Do(func() { clog.Debugf("files in configuration are relative to %q", rootPath) })
 	}
@@ -590,7 +662,7 @@ func (c *Config) GetProfile(profileKey string) (profile *Profile, err error) {
 	c.lastProfileKey = profileKey
 
 	if c.sourceTemplates != nil {
-		err = c.reloadTemplates(newTemplateData(c.configFile, profileKey, ""))
+		err = c.reloadTemplates(newTemplateData(c.currentConfigFile(), profileKey, ""))
 		if err != nil {
 			return
 		}
@@ -625,7 +697,7 @@ func (c *Config) postProcessProfile(profile *Profile) {
 	// All files in the configuration are relative to the configuration file,
 	// NOT the folder where resticprofile is started
 	// So we need to fix all relative files
-	rootPath := filepath.Dir(c.GetConfigFile())
+	rootPath := filepath.Dir(c.currentConfigFile())
 	profile.SetRootPath(rootPath)
 }
 
@@ -743,7 +815,7 @@ func (c *Config) GetRemote(remoteName string) (*Remote, error) {
 	remote := NewRemote(c, remoteName)
 	err := c.unmarshalKey(c.flatKey(constants.SectionConfigurationRemotes, remoteName), remote)
 
-	rootPath := filepath.Dir(c.GetConfigFile())
+	rootPath := filepath.Dir(c.currentConfigFile())
 	remote.SetRootPath(rootPath)
 	return remote, err
 }
