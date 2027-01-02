@@ -733,18 +733,44 @@ func TestConfigFileAnchoredToOpenedDirectory(t *testing.T) {
 	cfg, err := LoadFile("link/../profiles.toml", "")
 	require.NoError(t, err)
 
-	// unchanged working directory: the path stays as configured
+	// unchanged working directory: must also resolve into the directory that was actually read
 	profile, err := cfg.GetProfile("default")
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join("link", "..", "key"), profile.PasswordFile)
+	abs, err := filepath.Abs(profile.PasswordFile)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(b, "key"), abs)
 
 	// changed working directory: must resolve into the directory that was actually read
 	require.NoError(t, os.Chdir(c))
 	profile, err = cfg.GetProfile("default")
 	require.NoError(t, err)
-	abs, err := filepath.Abs(profile.PasswordFile)
+	abs, err = filepath.Abs(profile.PasswordFile)
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(b, "key"), abs)
+}
+
+func TestConfigFileThroughSymlinkKeptWhenWorkingDirectoryUnchanged(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks may need privileges on Windows")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	target := filepath.Join(root, "target")
+	require.NoError(t, os.MkdirAll(target, 0o755))
+	require.NoError(t, os.Symlink(target, filepath.Join(root, "link")))
+	require.NoError(t, os.WriteFile(filepath.Join(target, "profiles.toml"), []byte("version = \"1\"\n[default]\npassword-file = \"key\"\n"), 0o600))
+
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+	require.NoError(t, os.Chdir(root))
+
+	// the symlinked directory is not traversed with "..", so the configured spelling stays valid
+	cfg, err := LoadFile(filepath.Join("link", "profiles.toml"), "")
+	require.NoError(t, err)
+	profile, err := cfg.GetProfile("default")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join("link", "key"), profile.PasswordFile)
 }
 
 func TestConfigFilePathKeptWhenWorkingDirectoryUnchanged(t *testing.T) {

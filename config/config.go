@@ -31,6 +31,7 @@ type Config struct {
 	configFile      string
 	configFileAbs   string // absolute path of configFile, captured when loading (the working directory can change later)
 	configWorkDir   string // working directory when the configuration was loaded
+	configDirIntact bool   // filepath.Dir(configFile) is the directory configFileAbs is in
 	includeFiles    []string
 	envFiles        []string
 	lastProfileKey  string
@@ -306,6 +307,22 @@ func (c *Config) captureConfigFileLocation() {
 	}
 	c.configWorkDir = wd
 	c.configFileAbs = filepath.Join(absDir, base)
+	// filepath.Dir cleans the path lexically, so "link/../file" gives "." and no longer goes through the symlink:
+	// keep the configured spelling only when its directory is still the one that was opened
+	c.configDirIntact = sameDirectory(filepath.Dir(c.configFile), absDir)
+}
+
+// sameDirectory reports whether both paths name the same existing directory
+func sameDirectory(first, second string) bool {
+	firstInfo, err := os.Stat(first)
+	if err != nil {
+		return false
+	}
+	secondInfo, err := os.Stat(second)
+	if err != nil {
+		return false
+	}
+	return os.SameFile(firstInfo, secondInfo)
 }
 
 func (c *Config) loadTemplates() error {
@@ -450,7 +467,7 @@ func (c *Config) currentConfigFile() string {
 		return c.configFile
 	}
 	if wd, err := os.Getwd(); err == nil {
-		if wd == c.configWorkDir {
+		if wd == c.configWorkDir && c.configDirIntact {
 			return c.configFile // unchanged working directory: keep the path as configured
 		}
 		if rel, err := filepath.Rel(wd, c.configFileAbs); err == nil {
